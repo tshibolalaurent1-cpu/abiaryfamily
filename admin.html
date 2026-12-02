@@ -41,6 +41,7 @@ small,.mut{color:var(--mut)}
 .msg:last-child{border:0}
 .msg b{color:var(--ink2)}
 @media(prefers-color-scheme:dark){.msg b{color:var(--sun)}}
+.msg img{max-width:100%;max-height:220px;border-radius:10px;display:block;margin:4px 0}
 .msg audio{height:34px;max-width:100%;display:block;margin:4px 0}
 .st{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .st div{background:var(--bg);border-radius:12px;padding:12px;text-align:center}
@@ -84,7 +85,6 @@ const firebaseConfig={
   appId:"1:1026857844455:web:9bc00e0610bfb8931bac42"
 };
 /* ========================================================================== */
-const ADMIN_CODE="0852";
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=s=>document.querySelector(s);
@@ -98,13 +98,15 @@ const chatLabel=id=>id==='all'?'Famille':id==='ann'?'Annonces':id.split('_').map
 const byTs=(a,b)=>(a.ts?.seconds??9e12)-(b.ts?.seconds??9e12);
 
 async function login(){
-  if($('#code').value.trim()!==ADMIN_CODE){$('#err').textContent='Code incorrect.';return}
+  const code=$('#code').value.trim();
+  if(!code)return;
   try{
     await signInAnonymously(auth);
+    await setDoc(doc(db,'admins',auth.currentUser.uid),{code});
     sessionStorage.setItem('abiadm','1');
     $('#login').classList.add('hide');$('#app').classList.remove('hide');
     start();
-  }catch(e){$('#err').textContent='Connexion impossible : '+(e.code||e.message)}
+  }catch(e){$('#err').textContent=e.code==='permission-denied'?'Code incorrect.':'Connexion impossible : '+(e.code||e.message)}
 }
 
 function start(){
@@ -144,7 +146,7 @@ async function addMember(){
   const n=$('#nn').value.trim();
   if(!n)return toast('Écrivez un nom');
   let c;
-  do{c=String(Math.floor(1000+Math.random()*9000))}while(c===ADMIN_CODE||members.some(x=>x.id===c));
+  do{c=String(Math.floor(1000+Math.random()*9000))}while(members.some(x=>x.id===c));
   await setDoc(doc(db,'members',c),{name:n,active:true,createdAt:serverTimestamp()});
   toast('Code '+c+' créé pour '+n);
 }
@@ -177,7 +179,7 @@ function vAnn(m){
 /* ---- Discussions ---- */
 function msgHtml(x,bin){
   return `<div class="msg"><small>${esc(chatLabel(x.chatId))} · ${when(x.ts)}</small><br><b>${esc(x.name)}</b>
-    ${x.type==='audio'?`<audio controls src="${esc(x.audio)}"></audio>`:' '+esc(x.text)}
+    ${x.type==='audio'?`<audio controls src="${esc(x.audio)}"></audio>`:x.type==='image'?`<img src="${esc(x.image)}" alt="Photo">`:' '+esc(x.text)}
     <div class="row">${bin?`<button class="sm g" data-a="res" data-id="${x.id}">Restaurer</button><button class="sm r" data-a="kill" data-id="${x.id}">Supprimer pour toujours</button>`
       :`<button class="sm r" data-a="trash" data-id="${x.id}">Mettre à la corbeille</button>`}</div></div>`;
 }
