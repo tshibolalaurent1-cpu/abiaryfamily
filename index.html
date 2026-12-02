@@ -54,6 +54,8 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
 .bd{margin-left:auto;background:var(--sun);color:#2a1d00;border-radius:12px;padding:2px 9px;font-weight:700;font-size:14px}
 .m img{display:block;max-width:220px;max-height:260px;border-radius:10px;margin:2px 0}
 .m img.big{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:contain;background:#000;z-index:15;margin:0;border-radius:0}
+.av{position:relative;background-size:cover;background-position:center}
+.dot{position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;border-radius:50%;background:#2ecc71;border:2px solid var(--card)}
 </style>
 </head>
 <body>
@@ -67,14 +69,15 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
 </div>
 
 <div id="home" class="v hide">
-  <header><h1>ABIARYfamily</h1><button class="ib" id="bell" aria-label="Activer les notifications">🔔</button><button class="ib" id="out" aria-label="Se déconnecter">⎋</button></header>
+  <header><h1>ABIARYfamily</h1><input type="file" id="avf" accept="image/*" hidden>
+    <button class="ib" id="me" aria-label="Ma photo de profil">👤</button><button class="ib" id="bell" aria-label="Activer les notifications">🔔</button><button class="ib" id="out" aria-label="Se déconnecter">⎋</button></header>
   <div id="list"></div>
 </div>
 
 <div id="chat" class="v hide">
   <header>
     <button class="ib" id="back" aria-label="Retour">←</button>
-    <b id="ct"></b>
+    <div style="flex:1;min-width:0"><b id="ct"></b><small id="cst" style="display:block;opacity:.8;font-size:12px"></small></div>
     <button class="ib" id="callbtn" aria-label="Appeler">📞</button>
   </header>
   <div id="msgs"></div>
@@ -118,7 +121,7 @@ const show=id=>{document.querySelectorAll('.v').forEach(v=>v.classList.add('hide
 const toast=t=>{const d=document.createElement('div');d.id='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2500)};
 const hm=s=>s?new Date(s.seconds*1000).toLocaleTimeString('fr',{hour:'2-digit',minute:'2-digit'}):'…';
 
-let me=null,cur=null,unsub=null,started=false,memSnap=[],all=[],first=true;
+let me=null,cur=null,unsub=null,started=false,memSnap=[],all=[],first=true,prof={};
 try{me=JSON.parse(localStorage.getItem('abi')||'null')}catch(e){}
 
 async function login(code){
@@ -154,24 +157,48 @@ function alertMsg(m){
 function renderList(){
   const l=$('#list');if(!l||!me)return;
   l.innerHTML='';let tot=0;
-  const add=(id,t,sub,ic,s)=>{
+  const add=(id,t,sub,ic,s,pc)=>{
     const n=unread(id);tot+=n;
+    const p=pc&&prof[pc],ph=p&&safePhoto(p.photo),on=pc&&isOn(p);
     const b=document.createElement('button');b.className='it';
-    b.innerHTML=`<span class="av ${s?'s':''}">${ic}</span><span><b>${esc(t)}</b><small>${esc(sub)}</small></span>${n?`<span class="bd">${n}</span>`:''}`;
+    b.innerHTML=`<span class="av ${s?'s':''}"${ph?` style="background-image:url('${ph}')"`:''}>${ph?'':ic}${on?'<i class="dot"></i>':''}</span><span><b>${esc(t)}</b><small>${on?'● en ligne':esc(sub)}</small></span>${n?`<span class="bd">${n}</span>`:''}`;
     b.onclick=()=>openChat(id,t);l.append(b);
   };
   add('ann','Annonces','De l’administrateur','📢',1);
   add('all','Famille','Discussion de groupe','👪',1);
   memSnap.filter(d=>d.id!==me.code&&d.data().active!==false)
     .sort((a,b)=>(a.data().name||'').localeCompare(b.data().name||''))
-    .forEach(d=>{const n=d.data().name||d.id;add([me.code,d.id].sort().join('_'),n,'Message privé',esc(n[0]||'?').toUpperCase())});
+    .forEach(d=>{const n=d.data().name||d.id;add([me.code,d.id].sort().join('_'),n,'Message privé',esc(n[0]||'?').toUpperCase(),0,d.id)});
   document.title=(tot?`(${tot}) `:'')+'ABIARYfamily';
+}
+
+const safePhoto=p=>typeof p==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(p)?p:'';
+const isOn=p=>!!(p&&p.online&&p.last&&(Date.now()/1000-p.last.seconds)<180);
+const setP=o=>setDoc(doc(db,'profiles',me.code),{last:serverTimestamp(),...o},{merge:true}).catch(()=>{});
+function presence(){
+  setP({online:true,name:me.name});
+  setInterval(()=>{if(!document.hidden)setP({online:true})},45000);
+  document.addEventListener('visibilitychange',()=>setP({online:!document.hidden}));
+  addEventListener('pagehide',()=>setP({online:false}));
+}
+function updHead(){
+  const t=$('#cst');if(!t)return;
+  if(!cur||cur.id==='all'||cur.id==='ann'){t.textContent='';return}
+  const p=prof[cur.id.split('_').find(x=>x!==me.code)];
+  t.textContent=isOn(p)?'● en ligne':p&&p.last?'vu à '+hm(p.last):'';
 }
 
 function start(){
   show('#home');
   if(started)return;started=true;
   onSnapshot(collection(db,'members'),sn=>{memSnap=sn.docs;renderList()});
+  onSnapshot(collection(db,'profiles'),sn=>{
+    prof={};sn.docs.forEach(d=>prof[d.id]=d.data());
+    const mp=safePhoto(prof[me.code]?.photo);
+    if(mp){const b=$('#me');b.textContent='';b.style.background=`url('${mp}') center/cover`}
+    renderList();updHead();
+  },()=>{});
+  presence();
   onSnapshot(query(collection(db,'messages'),where('ts','>',Timestamp.fromMillis(Date.now()-3*864e5))),sn=>{
     all=sn.docs.map(d=>({id:d.id,...d.data()})).filter(m=>rel(m)&&!m.deleted);
     if(localStorage.getItem('abir')===null){
@@ -193,6 +220,7 @@ function openChat(id,title){
   cur={id,title};
   $('#msgs').dataset.k='';
   $('#ct').textContent=title;
+  updHead();
   $('#bar').classList.toggle('hide',id==='ann');
   $('#callbtn').classList.toggle('hide',id==='ann'||id==='all');
   show('#chat');
@@ -333,6 +361,18 @@ $('#file').onchange=async e=>{
 if(!('Notification' in window)||Notification.permission==='granted')$('#bell').classList.add('hide');
 $('#bell').onclick=()=>Notification.requestPermission().then(p=>{toast(p==='granted'?'Notifications activées':'Notifications refusées');if(p==='granted')$('#bell').classList.add('hide')});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+$('#me').onclick=()=>$('#avf').click();
+$('#avf').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const img=await createImageBitmap(f),k=Math.min(img.width,img.height),c=document.createElement('canvas');
+    c.width=c.height=160;
+    c.getContext('2d').drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,160,160);
+    await setDoc(doc(db,'profiles',me.code),{photo:c.toDataURL('image/jpeg',.7),last:serverTimestamp()},{merge:true});
+    toast('Photo de profil mise à jour');
+  }catch(err){toast('Photo impossible')}
+};
 
 if(me)login(me.code);
 </script>
