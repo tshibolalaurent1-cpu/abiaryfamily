@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12403a">
+<title>ABIARYfamily</title>
+<style>
+:root{--ink:#12403a;--ink2:#1d6a5f;--sun:#f2a900;--bg:#eaf1ee;--card:#fff;--tx:#14211f;--mut:#667a76}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1b19;--card:#17302c;--tx:#e8f2ef;--mut:#8ca8a2}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);overflow:hidden}
+.v{position:absolute;inset:0;display:flex;flex-direction:column}
+.hide{display:none!important}
+header{background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 12px;display:flex;align-items:center;gap:10px}
+header h1{font-family:Georgia,serif;font-size:21px;flex:1;letter-spacing:.2px}
+header b{font-size:17px;flex:1;font-weight:600}
+button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
+.ib{width:42px;height:42px;border-radius:50%;font-size:20px;color:#fff}
+.ib:focus-visible,.btn:focus-visible,input:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#login{justify-content:center;align-items:center;background:var(--ink);color:#fff;padding:24px;text-align:center;gap:14px}
+#login h1{font-family:Georgia,serif;font-size:36px}
+#login p{opacity:.8;max-width:300px}
+#login input{width:100%;max-width:300px;padding:14px;border-radius:12px;border:0;font-size:22px;text-align:center;letter-spacing:6px}
+.btn{background:var(--sun);color:#2a1d00;font-weight:700;padding:14px 28px;border-radius:12px;width:100%;max-width:300px}
+#err{color:#ffb4a8;min-height:20px}
+#list{flex:1;overflow:auto;padding:10px}
+.it{display:flex;align-items:center;gap:12px;background:var(--card);padding:12px;border-radius:14px;margin-bottom:8px;width:100%;text-align:left}
+.av{width:44px;height:44px;border-radius:50%;background:var(--ink2);color:#fff;display:grid;place-items:center;font-weight:700;font-size:18px;flex:none}
+.av.s{background:var(--sun);color:#2a1d00}
+.it small{display:block;color:var(--mut)}
+#msgs{flex:1;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:80%;padding:8px 12px;border-radius:14px;background:var(--card);align-self:flex-start;word-wrap:break-word}
+.m.me{background:var(--ink2);color:#fff;align-self:flex-end}
+.m i{display:block;font-size:12px;font-style:normal;color:var(--sun);font-weight:700;margin-bottom:2px}
+.m time{display:block;font-size:11px;opacity:.6;text-align:right;margin-top:2px}
+.m audio{max-width:220px;height:36px}
+#bar{display:flex;gap:8px;padding:8px 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:var(--card);align-items:center}
+#bar input{flex:1;padding:12px 14px;border-radius:22px;border:1px solid var(--mut);background:var(--bg);color:var(--tx);font-size:16px;min-width:0}
+#bar .ib{background:var(--ink2)}
+#bar .rec{background:#c0392b;animation:p 1s infinite}
+@keyframes p{50%{opacity:.5}}
+@media(prefers-reduced-motion:reduce){#bar .rec{animation:none}}
+#call{background:rgba(8,24,22,.96);color:#fff;justify-content:center;align-items:center;gap:18px;z-index:9;text-align:center}
+#call h2{font-family:Georgia,serif;font-size:28px}
+#call .row{display:flex;gap:26px}
+#call .ib{width:68px;height:68px;font-size:28px}
+.ok{background:#2e9e5b}.ko{background:#c0392b}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:20px;z-index:20}
+</style>
+</head>
+<body>
+
+<div id="login" class="v">
+  <h1>ABIARYfamily</h1>
+  <p>Entrez le code personnel donné par l’administrateur.</p>
+  <input id="code" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="Code personnel">
+  <div id="err" role="alert"></div>
+  <button class="btn" id="go">Entrer</button>
+</div>
+
+<div id="home" class="v hide">
+  <header><h1>ABIARYfamily</h1><button class="ib" id="out" aria-label="Se déconnecter">⎋</button></header>
+  <div id="list"></div>
+</div>
+
+<div id="chat" class="v hide">
+  <header>
+    <button class="ib" id="back" aria-label="Retour">←</button>
+    <b id="ct"></b>
+    <button class="ib" id="callbtn" aria-label="Appeler">📞</button>
+  </header>
+  <div id="msgs"></div>
+  <div id="bar">
+    <input id="txt" placeholder="Votre message" autocomplete="off" aria-label="Message">
+    <button class="ib" id="mic" aria-label="Message vocal">🎤</button>
+    <button class="ib" id="snd" aria-label="Envoyer">➤</button>
+  </div>
+</div>
+
+<div id="call" class="v hide">
+  <h2 id="cn"></h2>
+  <p id="cs"></p>
+  <div class="row">
+    <button class="ib ok hide" id="acc" aria-label="Répondre">📞</button>
+    <button class="ib ko" id="end" aria-label="Raccrocher">✕</button>
+  </div>
+  <audio id="ra" autoplay></audio>
+</div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ====== COLLEZ ICI la configuration du projet Firebase "abiaryfamily" ====== */
+const firebaseConfig={
+  apiKey:"AIzaSyBsT3CrD2HQg4vgaX3A0To3xnuYjuA8djM",
+  authDomain:"abiaryfamily.firebaseapp.com",
+  projectId:"abiaryfamily",
+  appId:"1:1026857844455:web:9bc00e0610bfb8931bac42"
+};
+/* ========================================================================= */
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const show=id=>{document.querySelectorAll('.v').forEach(v=>v.classList.add('hide'));$(id).classList.remove('hide')};
+const toast=t=>{const d=document.createElement('div');d.id='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2500)};
+const hm=s=>s?new Date(s.seconds*1000).toLocaleTimeString('fr',{hour:'2-digit',minute:'2-digit'}):'…';
+
+let me=null,cur=null,unsub=null,started=false;
+try{me=JSON.parse(localStorage.getItem('abi')||'null')}catch(e){}
+
+async function login(code){
+  code=(code||'').trim();
+  if(!code)return;
+  $('#err').textContent='';
+  try{
+    await signInAnonymously(auth);
+    const s=await getDoc(doc(db,'members',code));
+    if(!s.exists()||s.data().active===false){$('#err').textContent='Code invalide ou bloqué.';return}
+    me={code,name:s.data().name||code};
+    localStorage.setItem('abi',JSON.stringify(me));
+    start();
+  }catch(e){$('#err').textContent='Connexion impossible : '+(e.code||e.message)}
+}
+
+function start(){
+  show('#home');
+  if(started)return;started=true;
+  onSnapshot(collection(db,'members'),snap=>{
+    const l=$('#list');
+    l.innerHTML='';
+    const add=(id,t,sub,ic,s)=>{
+      const b=document.createElement('button');
+      b.className='it';
+      b.innerHTML=`<span class="av ${s?'s':''}">${ic}</span><span><b>${esc(t)}</b><small>${esc(sub)}</small></span>`;
+      b.onclick=()=>openChat(id,t);
+      l.append(b);
+    };
+    add('ann','Annonces','De l’administrateur','📢',1);
+    add('all','Famille','Discussion de groupe','👪',1);
+    snap.docs.filter(d=>d.id!==me.code&&d.data().active!==false)
+      .sort((a,b)=>(a.data().name||'').localeCompare(b.data().name||''))
+      .forEach(d=>{const n=d.data().name||d.id;add([me.code,d.id].sort().join('_'),n,'Message privé',esc(n[0]||'?').toUpperCase())});
+  });
+  onSnapshot(query(collection(db,'calls'),where('to','==',me.code),where('status','==','ring')),snap=>{
+    snap.docChanges().forEach(c=>{if(c.type==='added'&&!callRef)incoming(c.doc)});
+  });
+}
+
+function openChat(id,title){
+  cur={id,title};
+  $('#ct').textContent=title;
+  $('#bar').classList.toggle('hide',id==='ann');
+  $('#callbtn').classList.toggle('hide',id==='ann'||id==='all');
+  show('#chat');
+  unsub&&unsub();
+  unsub=onSnapshot(query(collection(db,'messages'),where('chatId','==',id)),snap=>{
+    const box=$('#msgs'),near=box.scrollHeight-box.scrollTop-box.clientHeight<120;
+    const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(m=>!m.deleted)
+      .sort((a,b)=>(a.ts?.seconds??9e12)-(b.ts?.seconds??9e12));
+    box.innerHTML='';
+    rows.forEach(m=>{
+      const el=document.createElement('div');
+      const mine=m.from===me.code;
+      el.className='m'+(mine?' me':'');
+      el.innerHTML=(mine||id!=='all'?'':`<i>${esc(m.name)}</i>`)+
+        (m.type==='audio'?`<audio controls src="${esc(m.audio)}"></audio>`:esc(m.text))+
+        `<time>${hm(m.ts)}</time>`;
+      if(mine)el.onclick=e=>{if(e.target.tagName!=='AUDIO'&&confirm('Supprimer ce message ?'))updateDoc(doc(db,'messages',m.id),{deleted:true,deletedAt:serverTimestamp()})};
+      box.append(el);
+    });
+    if(near||!box.dataset.k){box.scrollTop=box.scrollHeight;box.dataset.k=1}
+  });
+}
+
+const post=o=>addDoc(collection(db,'messages'),{chatId:cur.id,from:me.code,name:me.name,ts:serverTimestamp(),...o});
+async function sendText(){
+  const t=$('#txt').value.trim();
+  if(!t)return;
+  $('#txt').value='';
+  try{await post({type:'text',text:t})}catch(e){toast('Envoi impossible')}
+}
+
+/* Messages vocaux */
+let rec=null,chunks=[],timer=null;
+async function toggleRec(){
+  if(rec){rec.stop();return}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:true});
+    rec=new MediaRecorder(st);chunks=[];
+    rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{
+      clearTimeout(timer);st.getTracks().forEach(t=>t.stop());
+      $('#mic').classList.remove('rec');rec=null;
+      const r=new FileReader();
+      r.onload=async()=>{
+        if(r.result.length>900000)return toast('Message trop long');
+        try{await post({type:'audio',audio:r.result})}catch(e){toast('Envoi impossible')}
+      };
+      r.readAsDataURL(new Blob(chunks,{type:chunks[0]?.type||'audio/webm'}));
+    };
+    rec.start();$('#mic').classList.add('rec');
+    timer=setTimeout(()=>rec&&rec.stop(),40000);
+  }catch(e){toast('Micro non autorisé')}
+}
+
+/* Appels audio (WebRTC, signalisation par Firestore) */
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+let pc=null,callRef=null,stream=null,unsubs=[];
+function ui(name,status,ringing){
+  $('#cn').textContent=name;$('#cs').textContent=status;
+  $('#acc').classList.toggle('hide',!ringing);
+  show('#call');
+}
+async function setup(side,other){
+  pc=new RTCPeerConnection(ICE);
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+  pc.ontrack=e=>{$('#ra').srcObject=e.streams[0]};
+  pc.onicecandidate=e=>e.candidate&&addDoc(collection(callRef,side),e.candidate.toJSON());
+  unsubs.push(onSnapshot(collection(callRef,other),s=>s.docChanges().forEach(c=>{
+    if(c.type==='added')pc.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(()=>{});
+  })));
+  pc.onconnectionstatechange=()=>{if(pc&&pc.connectionState==='connected')$('#cs').textContent='En communication'};
+}
+async function callPeer(){
+  const peer=cur.id.split('_').find(x=>x!==me.code);
+  try{
+    callRef=doc(collection(db,'calls'));
+    ui(cur.title,'Appel en cours…',false);
+    await setup('caller','callee');
+    const off=await pc.createOffer();await pc.setLocalDescription(off);
+    await setDoc(callRef,{from:me.code,fromName:me.name,to:peer,status:'ring',offer:{type:off.type,sdp:off.sdp},ts:serverTimestamp()});
+    unsubs.push(onSnapshot(callRef,s=>{
+      const d=s.data();if(!d)return;
+      if(d.answer&&pc&&!pc.currentRemoteDescription)pc.setRemoteDescription(new RTCSessionDescription(d.answer));
+      if(d.status==='end')hang(false);
+    }));
+  }catch(e){hang(false);toast('Appel impossible')}
+}
+function incoming(d){
+  callRef=d.ref;window._in=d.data();
+  ui(window._in.fromName,'Appel entrant…',true);
+  unsubs.push(onSnapshot(callRef,s=>{if(s.data()?.status==='end')hang(false)}));
+}
+async function accept(){
+  try{
+    $('#acc').classList.add('hide');$('#cs').textContent='Connexion…';
+    await setup('callee','caller');
+    await pc.setRemoteDescription(new RTCSessionDescription(window._in.offer));
+    const ans=await pc.createAnswer();await pc.setLocalDescription(ans);
+    await updateDoc(callRef,{answer:{type:ans.type,sdp:ans.sdp},status:'on'});
+  }catch(e){hang(true);toast('Appel impossible')}
+}
+function hang(notify){
+  if(notify&&callRef)updateDoc(callRef,{status:'end'}).catch(()=>{});
+  unsubs.forEach(u=>u());unsubs=[];
+  pc&&pc.close();pc=null;
+  stream&&stream.getTracks().forEach(t=>t.stop());stream=null;
+  callRef=null;
+  show(cur?'#chat':'#home');
+}
+
+$('#go').onclick=()=>login($('#code').value);
+$('#code').onkeydown=e=>e.key==='Enter'&&login($('#code').value);
+$('#out').onclick=()=>{localStorage.removeItem('abi');location.reload()};
+$('#back').onclick=()=>{unsub&&unsub();unsub=null;cur=null;show('#home')};
+$('#snd').onclick=sendText;
+$('#txt').onkeydown=e=>e.key==='Enter'&&sendText();
+$('#mic').onclick=toggleRec;
+$('#callbtn').onclick=callPeer;
+$('#acc').onclick=accept;
+$('#end').onclick=()=>hang(true);
+
+if(me)login(me.code);
+</script>
+</body>
+</html>

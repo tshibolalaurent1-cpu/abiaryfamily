@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3b2a12">
+<title>ABIARYfamily – Administrateur</title>
+<style>
+:root{--ink:#3b2a12;--ink2:#7a5516;--sun:#f2a900;--bg:#f1ede6;--card:#fff;--tx:#201a10;--mut:#7a6f5d;--red:#c0392b;--grn:#2e9e5b}
+@media(prefers-color-scheme:dark){:root{--bg:#1a150d;--card:#2b2315;--tx:#f1ebdd;--mut:#a89c85}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);overflow:hidden}
+.v{position:absolute;inset:0;display:flex;flex-direction:column}
+.hide{display:none!important}
+header{background:var(--ink);color:#fff;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 12px;display:flex;align-items:center;gap:10px}
+header h1{font-family:Georgia,serif;font-size:20px;flex:1}
+button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+#login{justify-content:center;align-items:center;background:var(--ink);color:#fff;padding:24px;text-align:center;gap:14px}
+#login h1{font-family:Georgia,serif;font-size:32px}
+#login input{width:100%;max-width:300px;padding:14px;border-radius:12px;border:0;font-size:22px;text-align:center;letter-spacing:6px}
+.btn{background:var(--sun);color:#2a1d00;font-weight:700;padding:12px 20px;border-radius:12px}
+#login .btn{width:100%;max-width:300px;padding:14px}
+.sm{padding:7px 12px;font-size:14px;border-radius:9px;background:var(--ink2);color:#fff}
+.sm.r{background:var(--red)}.sm.g{background:var(--grn)}
+#err{color:#ffb4a8;min-height:20px}
+main{flex:1;overflow:auto;padding:12px}
+nav{display:flex;background:var(--ink);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;padding:10px 2px;font-size:12px;color:#d9ccb2;display:flex;flex-direction:column;align-items:center;gap:2px}
+nav button span{font-size:20px}
+nav button.on{color:var(--sun);font-weight:700}
+.card{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.card input,.card select,.card textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--mut);background:var(--bg);color:var(--tx);font:inherit;margin-bottom:8px}
+.mem{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.code{font-family:ui-monospace,Menlo,monospace;background:var(--bg);padding:2px 8px;border-radius:6px;font-weight:700}
+.off{opacity:.55}
+small,.mut{color:var(--mut)}
+.msg{border-bottom:1px solid #8883;padding:8px 0}
+.msg:last-child{border:0}
+.msg b{color:var(--ink2)}
+@media(prefers-color-scheme:dark){.msg b{color:var(--sun)}}
+.msg audio{height:34px;max-width:100%;display:block;margin:4px 0}
+.st{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.st div{background:var(--bg);border-radius:12px;padding:12px;text-align:center}
+.st b{font-size:28px;display:block;font-family:Georgia,serif}
+h2{font-family:Georgia,serif;font-size:19px;margin-bottom:8px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:8px 16px;border-radius:20px;z-index:20}
+</style>
+</head>
+<body>
+
+<div id="login" class="v">
+  <h1>Administrateur</h1>
+  <p>ABIARYfamily</p>
+  <input id="code" type="password" inputmode="numeric" autocomplete="off" placeholder="••••" aria-label="Code administrateur">
+  <div id="err" role="alert"></div>
+  <button class="btn" id="go">Entrer</button>
+</div>
+
+<div id="app" class="v hide">
+  <header><h1 id="title">Membres</h1><button class="sm" id="out">Quitter</button></header>
+  <main id="main"></main>
+  <nav id="nav">
+    <button data-t="mem"><span>👥</span>Membres</button>
+    <button data-t="ann"><span>📢</span>Annonce</button>
+    <button data-t="dis"><span>💬</span>Discussions</button>
+    <button data-t="bin"><span>🗑️</span>Corbeille</button>
+    <button data-t="db"><span>🗄️</span>Base</button>
+  </nav>
+</div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,getDoc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,serverTimestamp,getDocs} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* ====== COLLEZ ICI la même configuration Firebase que dans index.html ====== */
+const firebaseConfig={
+  apiKey:"AIzaSyBsT3CrD2HQg4vgaX3A0To3xnuYjuA8djM",
+  authDomain:"abiaryfamily.firebaseapp.com",
+  projectId:"abiaryfamily",
+  appId:"1:1026857844455:web:9bc00e0610bfb8931bac42"
+};
+/* ========================================================================== */
+const ADMIN_CODE="0852";
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=s=>document.querySelector(s);
+const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const toast=t=>{const d=document.createElement('div');d.id='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2500)};
+const when=s=>s?new Date(s.seconds*1000).toLocaleString('fr',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'…';
+
+let members=[],msgs=[],calls=0,tab='mem',filter='all',started=false;
+const name=c=>members.find(m=>m.id===c)?.name||c;
+const chatLabel=id=>id==='all'?'Famille':id==='ann'?'Annonces':id.split('_').map(name).join(' ↔ ');
+const byTs=(a,b)=>(a.ts?.seconds??9e12)-(b.ts?.seconds??9e12);
+
+async function login(){
+  if($('#code').value.trim()!==ADMIN_CODE){$('#err').textContent='Code incorrect.';return}
+  try{
+    await signInAnonymously(auth);
+    sessionStorage.setItem('abiadm','1');
+    $('#login').classList.add('hide');$('#app').classList.remove('hide');
+    start();
+  }catch(e){$('#err').textContent='Connexion impossible : '+(e.code||e.message)}
+}
+
+function start(){
+  if(started)return;started=true;
+  onSnapshot(collection(db,'members'),s=>{members=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+  onSnapshot(collection(db,'messages'),s=>{msgs=s.docs.map(d=>({id:d.id,...d.data()})).sort(byTs);render()});
+  onSnapshot(collection(db,'calls'),s=>{calls=s.size;if(tab==='db')render()});
+  render();
+}
+
+function render(){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  const act=document.activeElement;
+  if(act&&act.closest('main')&&/INPUT|TEXTAREA|SELECT/.test(act.tagName))return; // ne pas perturber la saisie
+  const m=$('#main');
+  ({mem:vMem,ann:vAnn,dis:vDis,bin:vBin,db:vDb})[tab](m);
+}
+
+/* ---- Membres ---- */
+function vMem(m){
+  $('#title').textContent='Membres';
+  m.innerHTML=`<div class="card"><h2>Ajouter un membre</h2>
+    <input id="nn" placeholder="Nom du membre" aria-label="Nom du membre">
+    <button class="btn" id="add">Créer son code</button></div>`+
+    (members.length?'':'<p class="mut">Aucun membre pour l’instant.</p>')+
+    members.sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(x=>`
+    <div class="card mem ${x.active===false?'off':''}">
+      <div><b>${esc(x.name)}</b><br><span class="code">${esc(x.id)}</span> <small>${x.active===false?'bloqué':'actif'}</small></div>
+      <div class="row">
+        <button class="sm g" data-a="inv" data-id="${esc(x.id)}">Inviter</button>
+        <button class="sm" data-a="tog" data-id="${esc(x.id)}">${x.active===false?'Débloquer':'Bloquer'}</button>
+        <button class="sm r" data-a="del" data-id="${esc(x.id)}">Supprimer</button>
+      </div></div>`).join('');
+  $('#add').onclick=addMember;
+}
+async function addMember(){
+  const n=$('#nn').value.trim();
+  if(!n)return toast('Écrivez un nom');
+  let c;
+  do{c=String(Math.floor(1000+Math.random()*9000))}while(c===ADMIN_CODE||members.some(x=>x.id===c));
+  await setDoc(doc(db,'members',c),{name:n,active:true,createdAt:serverTimestamp()});
+  toast('Code '+c+' créé pour '+n);
+}
+async function memberAction(a,id){
+  const x=members.find(m=>m.id===id);if(!x)return;
+  if(a==='tog')await updateDoc(doc(db,'members',id),{active:x.active===false});
+  if(a==='del'&&confirm('Supprimer '+x.name+' ?'))await deleteDoc(doc(db,'members',id));
+  if(a==='inv'){
+    const url=location.href.replace(/admin\.html.*$/,'index.html');
+    const t=`Bienvenue dans ABIARYfamily, ${x.name} ! Ouvre ${url} et entre ton code : ${x.id}`;
+    window.open('https://wa.me/?text='+encodeURIComponent(t),'_blank');
+  }
+}
+
+/* ---- Annonce ---- */
+function vAnn(m){
+  $('#title').textContent='Annonce à tous';
+  const last=msgs.filter(x=>x.chatId==='ann'&&!x.deleted).slice(-5).reverse();
+  m.innerHTML=`<div class="card"><h2>Nouvelle annonce</h2>
+    <textarea id="at" rows="4" placeholder="Votre message pour tous les membres" aria-label="Annonce"></textarea>
+    <button class="btn" id="as">Envoyer à tous</button></div>
+    <div class="card"><h2>Dernières annonces</h2>${last.length?last.map(x=>`<div class="msg">${esc(x.text)}<br><small>${when(x.ts)}</small></div>`).join(''):'<p class="mut">Aucune annonce.</p>'}</div>`;
+  $('#as').onclick=async()=>{
+    const t=$('#at').value.trim();if(!t)return;
+    await addDoc(collection(db,'messages'),{chatId:'ann',from:'admin',name:'Administrateur',type:'text',text:t,ts:serverTimestamp()});
+    $('#at').value='';toast('Annonce envoyée');render();
+  };
+}
+
+/* ---- Discussions ---- */
+function msgHtml(x,bin){
+  return `<div class="msg"><small>${esc(chatLabel(x.chatId))} · ${when(x.ts)}</small><br><b>${esc(x.name)}</b>
+    ${x.type==='audio'?`<audio controls src="${esc(x.audio)}"></audio>`:' '+esc(x.text)}
+    <div class="row">${bin?`<button class="sm g" data-a="res" data-id="${x.id}">Restaurer</button><button class="sm r" data-a="kill" data-id="${x.id}">Supprimer pour toujours</button>`
+      :`<button class="sm r" data-a="trash" data-id="${x.id}">Mettre à la corbeille</button>`}</div></div>`;
+}
+function vDis(m){
+  $('#title').textContent='Discussions';
+  const ids=[...new Set(msgs.filter(x=>!x.deleted).map(x=>x.chatId))];
+  const list=msgs.filter(x=>!x.deleted&&(filter==='all'||x.chatId===filter)).slice(-80).reverse();
+  m.innerHTML=`<div class="card"><select id="fl" aria-label="Filtrer"><option value="all">Toutes les discussions</option>${ids.map(i=>`<option value="${esc(i)}" ${i===filter?'selected':''}>${esc(chatLabel(i))}</option>`).join('')}</select>
+    <small>Les 80 derniers messages, du plus récent au plus ancien.</small></div>
+    <div class="card">${list.length?list.map(x=>msgHtml(x,false)).join(''):'<p class="mut">Aucun message.</p>'}</div>`;
+  $('#fl').onchange=e=>{filter=e.target.value;$('#fl').blur();render()};
+}
+
+/* ---- Corbeille ---- */
+function vBin(m){
+  $('#title').textContent='Corbeille';
+  const list=msgs.filter(x=>x.deleted).reverse();
+  m.innerHTML=(list.length?`<div class="card row"><button class="sm r" data-a="empty">Vider la corbeille (${list.length})</button></div>`:'')+
+    `<div class="card">${list.length?list.map(x=>msgHtml(x,true)).join(''):'<p class="mut">La corbeille est vide.</p>'}</div>`;
+}
+async function msgAction(a,id){
+  const r=doc(db,'messages',id);
+  if(a==='trash')await updateDoc(r,{deleted:true,deletedAt:serverTimestamp()});
+  if(a==='res')await updateDoc(r,{deleted:false});
+  if(a==='kill'&&confirm('Supprimer définitivement ?'))await deleteDoc(r);
+  if(a==='empty'&&confirm('Vider toute la corbeille ?'))await Promise.all(msgs.filter(x=>x.deleted).map(x=>deleteDoc(doc(db,'messages',x.id))));
+}
+
+/* ---- Base ---- */
+function vDb(m){
+  $('#title').textContent='Base de données';
+  const act=members.filter(x=>x.active!==false).length;
+  const aud=msgs.filter(x=>x.type==='audio').length;
+  m.innerHTML=`<div class="card st">
+    <div><b>${members.length}</b>membres (${act} actifs)</div>
+    <div><b>${msgs.length}</b>messages</div>
+    <div><b>${aud}</b>vocaux</div>
+    <div><b>${calls}</b>appels enregistrés</div></div>
+    <div class="card"><h2>Nettoyage</h2>
+      <p class="mut" style="margin-bottom:10px">Supprime les traces d’appels, devenues inutiles une fois l’appel terminé.</p>
+      <button class="sm r" data-a="calls">Effacer l’historique des appels</button></div>
+    <div class="card"><h2>Vider une discussion</h2>
+      <select id="cl" aria-label="Discussion à vider"><option value="">Choisir…</option>${[...new Set(msgs.map(x=>x.chatId))].map(i=>`<option value="${esc(i)}">${esc(chatLabel(i))}</option>`).join('')}</select>
+      <button class="sm r" data-a="clear">Supprimer toute cette discussion</button></div>`;
+}
+async function dbAction(a){
+  if(a==='calls'&&confirm('Effacer l’historique des appels ?')){
+    const s=await getDocs(collection(db,'calls'));
+    await Promise.all(s.docs.map(d=>deleteDoc(d.ref)));toast('Appels effacés');
+  }
+  if(a==='clear'){
+    const id=$('#cl').value;if(!id)return toast('Choisissez une discussion');
+    if(confirm('Supprimer toute la discussion « '+chatLabel(id)+' » ?'))
+      await Promise.all(msgs.filter(x=>x.chatId===id).map(x=>deleteDoc(doc(db,'messages',x.id))));
+  }
+}
+
+/* ---- Événements ---- */
+document.addEventListener('click',e=>{
+  const n=e.target.closest('nav button');
+  if(n){tab=n.dataset.t;render();return}
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,id=b.dataset.id;
+  const run=['inv','tog','del'].includes(a)?memberAction(a,id)
+    :['trash','res','kill','empty'].includes(a)?msgAction(a,id):dbAction(a);
+  run.catch(()=>toast('Action impossible'));
+});
+$('#go').onclick=login;
+$('#code').onkeydown=e=>e.key==='Enter'&&login();
+$('#out').onclick=()=>{sessionStorage.removeItem('abiadm');location.reload()};
+</script>
+</body>
+</html>
