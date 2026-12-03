@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#3b2a12">
 <title>ABIARYfamily – Administrateur</title>
+<link rel="manifest" href="manifest-admin.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
 :root{--ink:#3b2a12;--ink2:#7a5516;--sun:#f2a900;--bg:#f1ede6;--card:#fff;--tx:#201a10;--mut:#7a6f5d;--red:#c0392b;--grn:#2e9e5b}
 @media(prefers-color-scheme:dark){:root{--bg:#1a150d;--card:#2b2315;--tx:#f1ebdd;--mut:#a89c85}}
@@ -93,7 +96,8 @@ const toast=t=>{const d=document.createElement('div');d.id='toast';d.textContent
 const when=s=>s?new Date(s.seconds*1000).toLocaleString('fr',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'…';
 
 let members=[],msgs=[],calls=0,tab='mem',filter='all',started=false;
-const name=c=>members.find(m=>m.id===c)?.name||c;
+const name=p=>members.find(m=>m.pid===p)?.name||p;
+const newPid=()=>Array.from(crypto.getRandomValues(new Uint8Array(14)),b=>(b%36).toString(36)).join('');
 const chatLabel=id=>id==='all'?'Famille':id==='ann'?'Annonces':id.split('_').map(name).join(' ↔ ');
 const byTs=(a,b)=>(a.ts?.seconds??9e12)-(b.ts?.seconds??9e12);
 
@@ -111,7 +115,11 @@ async function login(){
 
 function start(){
   if(started)return;started=true;
-  onSnapshot(collection(db,'members'),s=>{members=s.docs.map(d=>({id:d.id,...d.data()}));render()});
+  onSnapshot(collection(db,'members'),s=>{
+    members=s.docs.map(d=>({id:d.id,...d.data()}));
+    members.filter(m=>!m.pid).forEach(m=>{const pid=newPid();m.pid=pid;updateDoc(doc(db,'members',m.id),{pid});setDoc(doc(db,'directory',pid),{name:m.name,active:m.active!==false})});
+    render();
+  });
   onSnapshot(collection(db,'messages'),s=>{msgs=s.docs.map(d=>({id:d.id,...d.data()})).sort(byTs);render()});
   onSnapshot(collection(db,'calls'),s=>{calls=s.size;if(tab==='db')render()});
   render();
@@ -146,14 +154,16 @@ async function addMember(){
   const n=$('#nn').value.trim();
   if(!n)return toast('Écrivez un nom');
   let c;
-  do{c=String(Math.floor(1000+Math.random()*9000))}while(members.some(x=>x.id===c));
-  await setDoc(doc(db,'members',c),{name:n,active:true,createdAt:serverTimestamp()});
+  do{c=String(Math.floor(100000+Math.random()*900000))}while(members.some(x=>x.id===c));
+  const pid=newPid();
+  await setDoc(doc(db,'members',c),{name:n,active:true,pid,createdAt:serverTimestamp()});
+  await setDoc(doc(db,'directory',pid),{name:n,active:true});
   toast('Code '+c+' créé pour '+n);
 }
 async function memberAction(a,id){
   const x=members.find(m=>m.id===id);if(!x)return;
-  if(a==='tog')await updateDoc(doc(db,'members',id),{active:x.active===false});
-  if(a==='del'&&confirm('Supprimer '+x.name+' ?'))await deleteDoc(doc(db,'members',id));
+  if(a==='tog'){await updateDoc(doc(db,'members',id),{active:x.active===false});if(x.pid)await updateDoc(doc(db,'directory',x.pid),{active:x.active===false})}
+  if(a==='del'&&confirm('Supprimer '+x.name+' ?')){await deleteDoc(doc(db,'members',id));if(x.pid)await deleteDoc(doc(db,'directory',x.pid))}
   if(a==='inv'){
     const url=location.href.replace(/admin\.html.*$/,'index.html');
     const t=`Bienvenue dans ABIARYfamily, ${x.name} ! Ouvre ${url} et entre ton code : ${x.id}`;
@@ -249,7 +259,11 @@ document.addEventListener('click',e=>{
 });
 $('#go').onclick=login;
 $('#code').onkeydown=e=>e.key==='Enter'&&login();
-$('#out').onclick=()=>{sessionStorage.removeItem('abiadm');location.reload()};
+$('#out').onclick=async()=>{try{await deleteDoc(doc(db,'admins',auth.currentUser.uid))}catch(e){}location.reload()};
+signInAnonymously(auth).then(()=>getDoc(doc(db,'admins',auth.currentUser.uid))).then(s=>{
+  if(s.exists()){$('#login').classList.add('hide');$('#app').classList.remove('hide');start()}
+}).catch(()=>{});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
 </html>
