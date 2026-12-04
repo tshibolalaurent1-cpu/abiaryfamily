@@ -8,6 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script nomodule>document.addEventListener('DOMContentLoaded',function(){document.getElementById('err').textContent='Navigateur trop ancien : ouvrez ce lien dans Chrome.'})</script>
+<script>setTimeout(function(){if(!window.__abi){var e=document.getElementById('err');if(e&&!e.textContent)e.textContent='L’application ne se charge pas : vérifiez Internet ou ouvrez le lien dans Chrome.'}},6000)</script>
 <style>
 :root{--ink:#12403a;--ink2:#1d6a5f;--sun:#f2a900;--bg:#eaf1ee;--card:#fff;--tx:#14211f;--mut:#667a76}
 @media(prefers-color-scheme:dark){:root{--bg:#0d1b19;--card:#17302c;--tx:#e8f2ef;--mut:#8ca8a2}}
@@ -64,10 +66,11 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
 <div id="login" class="v">
   <h1>ABIARYfamily</h1>
   <p>Entrez le code personnel donné par l’administrateur.</p>
-  <input id="code" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Votre code" aria-label="Code personnel">
-  <button id="eye" style="color:#fff;opacity:.85;text-decoration:underline;padding:4px">Afficher le code</button>
+  <input id="code" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Votre code" aria-label="Code personnel">
+  <div id="env" class="hide" style="max-width:300px;background:#0006;padding:10px;border-radius:10px;font-size:14px"></div>
   <div id="err" role="alert"></div>
   <button class="btn" id="go">Entrer</button>
+  <button class="btn hide" id="inst" style="background:#fff;color:#12403a">Installer l’application</button>
 </div>
 
 <div id="home" class="v hide">
@@ -116,6 +119,7 @@ const firebaseConfig={
 };
 /* ========================================================================= */
 
+window.__abi=1;
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -129,16 +133,18 @@ try{me=JSON.parse(localStorage.getItem('abi')||'null')}catch(e){}
 async function login(code){
   code=(code||'').trim();
   if(!code)return;
-  $('#err').textContent='';
+  $('#err').textContent='Connexion…';
   try{
     await signInAnonymously(auth);
     const s=await getDoc(doc(db,'members',code));
-    if(!s.exists()||s.data().active===false||!s.data().pid){$('#err').textContent='Code invalide ou bloqué.';return}
+    if(!s.exists()){$('#err').textContent='Code incorrect.';return}
+    if(s.data().active===false){$('#err').textContent='Compte bloqué par l’administrateur.';return}
+    if(!s.data().pid){$('#err').textContent='Compte à mettre à jour : l’administrateur doit ouvrir son panneau.';return}
     me={code,pid:s.data().pid,name:s.data().name||code};
     await setDoc(doc(db,'sessions',auth.currentUser.uid),{code,pid:me.pid,name:me.name});
     localStorage.setItem('abi',JSON.stringify(me));
     start();
-  }catch(e){$('#err').textContent='Connexion impossible : '+(e.code||e.message)}
+  }catch(e){$('#err').textContent=e.code==='permission-denied'?'Accès refusé : l’administrateur doit publier les règles Firebase.':'Connexion impossible : '+(e.code||e.message)}
 }
 
 const getR=()=>{try{return JSON.parse(localStorage.getItem('abir')||'{}')}catch(e){return{}}};
@@ -172,6 +178,7 @@ function renderList(){
   memSnap.filter(d=>d.id!==me.pid&&d.data().active!==false)
     .sort((a,b)=>(a.data().name||'').localeCompare(b.data().name||''))
     .forEach(d=>{const n=d.data().name||d.id;add([me.pid,d.id].sort().join('_'),n,'Message privé',esc(n[0]||'?').toUpperCase(),0,d.id)});
+  if(!memSnap.some(d=>d.id!==me.pid&&d.data().active!==false)){const p=document.createElement('p');p.style.cssText='color:var(--mut);padding:10px;text-align:center';p.textContent='Aucun autre membre pour l’instant.';l.append(p)}
   document.title=(tot?`(${tot}) `:'')+'ABIARYfamily';
 }
 
@@ -338,7 +345,13 @@ function hang(notify){
   show(cur?'#chat':'#home');
 }
 
-$('#eye').onclick=()=>{const i=$('#code'),h=i.type==='password';i.type=h?'text':'password';$('#eye').textContent=h?'Masquer le code':'Afficher le code'};
+let dip=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('#inst').classList.remove('hide')});
+$('#inst').onclick=async()=>{if(!dip)return;dip.prompt();await dip.userChoice;dip=null;$('#inst').classList.add('hide')};
+if(/FBAN|FBAV|Instagram|; wv\)|Line\/|Opera Mini|UCBrowser|MiuiBrowser/i.test(navigator.userAgent)){
+  const b=$('#env');b.classList.remove('hide');
+  b.innerHTML='Ce navigateur ne permet pas d’installer l’application. <a href="intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end" style="color:#f2a900">Ouvrir dans Chrome</a>';
+}
 $('#go').onclick=()=>login($('#code').value);
 $('#code').onkeydown=e=>e.key==='Enter'&&login($('#code').value);
 $('#out').onclick=()=>{localStorage.removeItem('abi');location.reload()};

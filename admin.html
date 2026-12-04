@@ -65,6 +65,7 @@ h2{font-family:Georgia,serif;font-size:19px;margin-bottom:8px}
 
 <div id="app" class="v hide">
   <header><h1 id="title">Membres</h1><button class="sm" id="out">Quitter</button></header>
+  <div id="warn" class="hide" style="background:#c0392b;color:#fff;padding:8px 12px;font-size:14px"></div>
   <main id="main"></main>
   <nav id="nav">
     <button data-t="mem"><span>👥</span>Membres</button>
@@ -113,11 +114,21 @@ async function login(){
   }catch(e){$('#err').textContent=e.code==='permission-denied'?'Code incorrect.':'Connexion impossible : '+(e.code||e.message)}
 }
 
+async function check(){
+  try{await getDoc(doc(db,'directory','_ping'))}
+  catch(e){$('#warn').textContent='⚠ Règles Firebase pas à jour : republiez le bloc « sécurité renforcée » (Firestore → Règles).';$('#warn').classList.remove('hide');return}
+  try{
+    const dir=await getDocs(collection(db,'directory')),have=new Set(dir.docs.map(d=>d.id));let n=0;
+    for(const m of members){if(m.pid&&!have.has(m.pid)){await setDoc(doc(db,'directory',m.pid),{name:m.name,active:m.active!==false});n++}}
+    if(n)toast(n+' membre(s) réparé(s)');
+  }catch(e){}
+}
 function start(){
   if(started)return;started=true;
   onSnapshot(collection(db,'members'),s=>{
     members=s.docs.map(d=>({id:d.id,...d.data()}));
     members.filter(m=>!m.pid).forEach(m=>{const pid=newPid();m.pid=pid;updateDoc(doc(db,'members',m.id),{pid});setDoc(doc(db,'directory',pid),{name:m.name,active:m.active!==false})});
+    if(!window._chk){window._chk=1;check()}
     render();
   });
   onSnapshot(collection(db,'messages'),s=>{msgs=s.docs.map(d=>({id:d.id,...d.data()})).sort(byTs);render()});
