@@ -73,7 +73,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
   <div id="env" class="hide" style="max-width:300px;background:#0006;padding:10px;border-radius:10px;font-size:14px"></div>
   <div id="err" role="alert"></div>
   <button class="btn" id="go">Entrer</button>
-  <small style="opacity:.55">Version 8 · 5 déc.</small>
+  <small style="opacity:.55">Version 9 · 5 déc.</small>
   <button class="btn hide" id="inst" style="background:#fff;color:#12403a">Installer l’application</button>
 </div>
 
@@ -153,7 +153,7 @@ const show=id=>{document.querySelectorAll('.v').forEach(v=>v.classList.add('hide
 const toast=t=>{const d=document.createElement('div');d.id='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2500)};
 const hm=s=>s?new Date(s.seconds*1000).toLocaleTimeString('fr',{hour:'2-digit',minute:'2-digit'}):'…';
 
-let me=null,cur=null,unsub=null,started=false,memSnap=[],all=[],first=true,prof={};
+let me=null,cur=null,unsub=null,started=false,memSnap=[],all=[],first=true,prof={},missed=[];
 try{me=JSON.parse(localStorage.getItem('abi')||'null')}catch(e){}
 
 async function login(code){
@@ -206,14 +206,18 @@ function alertMsg(m){
     navigator.serviceWorker.ready.then(r=>r.showNotification(title,{body,icon:'icon-192.png',tag:m.chatId,renotify:true,vibrate:[200,100,200]}));
 }
 
+const getM=()=>{try{return JSON.parse(localStorage.getItem('abims')||'{}')}catch(e){return{}}};
+const missN=pc=>{const t=getM()[pc]||0;return missed.filter(x=>x.from===pc&&x.ts.seconds>t).length};
+function seeMiss(pc){const r=getM();r[pc]=Math.max(r[pc]||0,...missed.filter(x=>x.from===pc).map(x=>x.ts.seconds));localStorage.setItem('abims',JSON.stringify(r))}
+
 function renderList(){
   const l=$('#list');if(!l||!me)return;
-  l.innerHTML='';let tot=0;
+  l.innerHTML='';let tot=0,mtot=0;
   const add=(id,t,sub,ic,s,pc)=>{
-    const n=unread(id);tot+=n;
+    const n=unread(id);tot+=n;const mn=pc?missN(pc):0;mtot+=mn;
     const p=pc&&prof[pc],ph=p&&safePhoto(p.photo),on=pc&&isOn(p);
     const b=document.createElement('button');b.className='it';
-    b.innerHTML=`<span class="av ${s?'s':''}"${ph?` style="background-image:url('${ph}')"`:''}>${ph?'':ic}${on?'<i class="dot"></i>':''}</span><span><b>${esc(t)}</b><small>${on?'● en ligne':esc(sub)}</small></span>${n?`<span class="bd">${n}</span>`:''}`;
+    b.innerHTML=`<span class="av ${s?'s':''}"${ph?` style="background-image:url('${ph}')"`:''}>${ph?'':ic}${on?'<i class="dot"></i>':''}</span><span><b>${esc(t)}</b><small>${on?'● en ligne':esc(sub)}</small></span>${mn?`<span class="bd" style="background:#c0392b;color:#fff;margin-right:6px">📞 ${mn}</span>`:''}${n?`<span class="bd">${n}</span>`:''}`;
     b.onclick=()=>openChat(id,t);l.append(b);
   };
   add('ann','Annonces','De l’administrateur','📢',1);
@@ -222,7 +226,14 @@ function renderList(){
     .sort((a,b)=>(a.data().name||'').localeCompare(b.data().name||''))
     .forEach(d=>{const n=d.data().name||d.id;add([me.pid,d.id].sort().join('_'),n,'Message privé',esc(n[0]||'?').toUpperCase(),0,d.id)});
   if(!memSnap.some(d=>d.id!==me.pid&&d.data().active!==false)){const p=document.createElement('p');p.style.cssText='color:var(--mut);padding:10px;text-align:center';p.textContent='Aucun autre membre pour l’instant.';l.append(p)}
-  document.title=(tot?`(${tot}) `:'')+'ABIARYfamily';
+  if(tot||mtot){
+    const sm=document.createElement('div');
+    sm.style.cssText='background:var(--sun);color:#2a1d00;border-radius:12px;padding:10px 12px;margin-bottom:8px;font-weight:700';
+    sm.textContent=(tot?'✉️ '+tot+' message'+(tot>1?'s':'')+' non lu'+(tot>1?'s':''):'')+(tot&&mtot?'  ·  ':'')+(mtot?'📞 '+mtot+' appel'+(mtot>1?'s':'')+' manqué'+(mtot>1?'s':''):'');
+    l.prepend(sm);
+  }
+  try{(tot+mtot)?navigator.setAppBadge&&navigator.setAppBadge(tot+mtot):navigator.clearAppBadge&&navigator.clearAppBadge()}catch(e){}
+  document.title=(tot+mtot?`(${tot+mtot}) `:'')+'ABIARYfamily';
 }
 
 const safePhoto=p=>typeof p==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(p)?p:'';
@@ -251,6 +262,14 @@ function start(){
     if(mp){const b=$('#me');b.textContent='';b.style.background=`url('${mp}') center/cover`}
     renderList();updHead();
   },()=>{});
+  let missInit=false;
+  onSnapshot(query(collection(db,'calls'),where('to','==',me.pid)),sn=>{
+    const now=Date.now()/1000;
+    missed=sn.docs.map(d=>d.data()).filter(d=>d.ts&&!d.answer&&d.endedBy!==me.pid&&(d.status==='end'||(d.status==='ring'&&now-d.ts.seconds>60))).map(d=>({from:d.from,name:d.fromName,ts:d.ts}));
+    if(localStorage.getItem('abims')===null){[...new Set(missed.map(x=>x.from))].forEach(seeMiss);if(localStorage.getItem('abims')===null)localStorage.setItem('abims','{}')}
+    if(missInit)sn.docChanges().forEach(c=>{const d=c.doc.data();if(c.type==='modified'&&d.status==='end'&&!d.answer&&d.endedBy!==me.pid)toast('📞 Appel manqué de '+d.fromName)});
+    missInit=true;if(cur)renderChat();renderList();
+  },()=>{});
   presence();
   const stores={},seen={};
   const feed=(k,q)=>onSnapshot(q,sn=>{
@@ -268,7 +287,7 @@ function start(){
   feed('a',query(collection(db,'messages'),where('chatId','==','ann')));
   feed('p',query(collection(db,'messages'),where('parts','array-contains',me.pid)));
   onSnapshot(query(collection(db,'calls'),where('to','==',me.pid),where('status','==','ring')),snap=>{
-    snap.docChanges().forEach(c=>{if(c.type==='added'&&!callRef)incoming(c.doc)});
+    snap.docChanges().forEach(c=>{if(c.type==='added'&&!callRef){const d=c.doc.data();if(!d.ts||Date.now()/1000-d.ts.seconds<60)incoming(c.doc)}});
   });
 }
 
@@ -285,9 +304,11 @@ function openChat(id,title){
 
 function renderChat(){
   const id=cur.id,box=$('#msgs'),near=box.scrollHeight-box.scrollTop-box.clientHeight<120;
-  const rows=all.filter(m=>m.chatId===id);
+  const rows=all.filter(m=>m.chatId===id),peer=id==='all'||id==='ann'?'':id.split('_').find(x=>x!==me.pid);
+  const ev=rows.concat(peer?missed.filter(x=>x.from===peer).map(x=>({_call:1,ts:x.ts})):[]).sort((a,b)=>(a.ts?.seconds??9e12)-(b.ts?.seconds??9e12));
   box.innerHTML='';
-  rows.forEach(m=>{
+  ev.forEach(m=>{
+    if(m._call){const c=document.createElement('div');c.className='m';c.style.cssText='align-self:center;background:#c0392b33;font-size:13px';c.textContent='📞 Appel manqué · '+hm(m.ts);box.append(c);return}
     const el=document.createElement('div'),mine=m.from===me.pid;
     el.className='m'+(mine?' me':'');
     el.innerHTML=(mine||id!=='all'?'':`<i>${esc(m.name)}</i>`)+
@@ -298,7 +319,7 @@ function renderChat(){
     box.append(el);
   });
   if(near||!box.dataset.k){box.scrollTop=box.scrollHeight;box.dataset.k=1}
-  markRead(id,rows);
+  markRead(id,rows);if(peer)seeMiss(peer);
 }
 
 const post=o=>addDoc(collection(db,'messages'),{chatId:cur.id,from:me.pid,name:me.name,...(cur.id==='all'?{}:{parts:cur.id.split('_')}),ts:serverTimestamp(),...o});
@@ -382,7 +403,7 @@ async function accept(){
 }
 function hang(notify){
   ringStop();
-  if(notify&&callRef)updateDoc(callRef,{status:'end'}).catch(()=>{});
+  if(notify&&callRef)updateDoc(callRef,{status:'end',endedBy:me.pid}).catch(()=>{});
   unsubs.forEach(u=>u());unsubs=[];
   pc&&pc.close();pc=null;
   stream&&stream.getTracks().forEach(t=>t.stop());stream=null;
