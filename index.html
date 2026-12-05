@@ -73,7 +73,7 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
   <div id="env" class="hide" style="max-width:300px;background:#0006;padding:10px;border-radius:10px;font-size:14px"></div>
   <div id="err" role="alert"></div>
   <button class="btn" id="go">Entrer</button>
-  <small style="opacity:.55">Version 6 · 4 déc.</small>
+  <small style="opacity:.55">Version 8 · 5 déc.</small>
   <button class="btn hide" id="inst" style="background:#fff;color:#12403a">Installer l’application</button>
 </div>
 
@@ -109,6 +109,28 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
   <audio id="ra" autoplay></audio>
 </div>
 
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)},dip=null;
+  window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dip=e;$('#inst').classList.remove('hide')});
+  $('#inst').onclick=function(){if(!dip)return;dip.prompt();dip.userChoice.then(function(){dip=null;$('#inst').classList.add('hide')})};
+  if(/FBAN|FBAV|Instagram|; wv\)|Line\/|Opera Mini|UCBrowser|MiuiBrowser/i.test(navigator.userAgent)){
+    var b=$('#env');b.classList.remove('hide');
+    b.innerHTML='Ce navigateur ne permet pas d’installer l’application. <a href="intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end" style="color:#f2a900">Ouvrir dans Chrome</a>';
+  }
+  ['1','2','3','4','5','6','7','8','9','⌫','0','OK'].forEach(function(k){
+    var b=document.createElement('button');b.textContent=k;
+    b.style.cssText='height:54px;border-radius:14px;background:#ffffff26;color:#fff;font-size:22px;font-weight:600';
+    b.onclick=function(){
+      var i=$('#code');
+      if(k==='OK'){if(window.__login)window.__login(i.value);else $('#err').textContent='Chargement en cours… réessayez dans quelques secondes.';return}
+      if(k==='⌫')i.value=i.value.slice(0,-1);else if(i.value.length<12)i.value+=k;
+      $('#echo').textContent=i.value;
+    };
+    $('#pad').appendChild(b);
+  });
+})();
+</script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -123,7 +145,7 @@ const firebaseConfig={
 };
 /* ========================================================================= */
 
-window.__abi=1;
+window.__abi=1;window.__login=login;
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=s=>document.querySelector(s);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -156,7 +178,24 @@ function markRead(id,rows){const r=getR();r[id]=Math.max(r[id]||0,...rows.map(m=
 const unread=id=>{const t=getR()[id]||0;return all.filter(m=>m.chatId===id&&m.from!==me.pid&&(m.ts?.seconds??9e12)>t).length};
 const rel=m=>m.chatId==='all'||m.chatId==='ann'||String(m.chatId).split('_').includes(me.pid);
 
-function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=880;g.gain.value=.08;o.start();setTimeout(()=>{o.stop();a.close()},180)}catch(e){}}
+let actx=null,ringT=null,ringTO=null;
+const AC=()=>{try{actx=actx||new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx}catch(e){return null}};
+addEventListener('pointerdown',()=>AC());
+function note(f,t0,d,v=.15){const a=AC();if(!a)return;const o=a.createOscillator(),g=a.createGain(),t=a.currentTime+t0;o.type='sine';o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+d);o.start(t);o.stop(t+d+.05)}
+function beep(){note(880,0,.18);note(1175,.2,.28)}
+function ringStop(){clearInterval(ringT);clearTimeout(ringTO);ringT=null;try{navigator.vibrate&&navigator.vibrate(0)}catch(e){}}
+function ringStart(incoming){
+  ringStop();
+  const play=()=>{
+    if(incoming){[0,1].forEach(k=>{note(660,k,.35,.25);note(880,k+.4,.35,.25)});try{navigator.vibrate&&navigator.vibrate([400,200,400,200,400])}catch(e){}}
+    else note(440,0,.9,.12);
+  };
+  play();ringT=setInterval(play,incoming?3200:4000);ringTO=setTimeout(ringStop,45000);
+}
+function notifyCall(n){
+  if(document.hidden&&'Notification' in window&&Notification.permission==='granted'&&navigator.serviceWorker)
+    navigator.serviceWorker.ready.then(r=>r.showNotification('📞 Appel de '+n,{body:'Touchez pour répondre',icon:'icon-192.png',tag:'call',requireInteraction:true,vibrate:[400,200,400,200,400]}));
+}
 function alertMsg(m){
   try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}
   beep();
@@ -221,6 +260,7 @@ function start(){
     if(seen[k])sn.docChanges().forEach(c=>{
       if(c.type!=='added')return;const m=c.doc.data();
       if(!m.deleted&&m.from!==me.pid&&(document.hidden||!cur||cur.id!==m.chatId))alertMsg(m);
+      else if(!m.deleted&&m.from!==me.pid)note(1000,0,.12,.08);
     });
     seen[k]=1;if(cur)renderChat();renderList();
   },e=>toast('Accès refusé ('+e.code+')'));
@@ -309,13 +349,13 @@ async function setup(side,other){
   unsubs.push(onSnapshot(collection(callRef,other),s=>s.docChanges().forEach(c=>{
     if(c.type==='added')pc.addIceCandidate(new RTCIceCandidate(c.doc.data())).catch(()=>{});
   })));
-  pc.onconnectionstatechange=()=>{if(pc&&pc.connectionState==='connected')$('#cs').textContent='En communication'};
+  pc.onconnectionstatechange=()=>{if(pc&&pc.connectionState==='connected'){ringStop();$('#cs').textContent='En communication'}};
 }
 async function callPeer(){
   const peer=cur.id.split('_').find(x=>x!==me.pid);
   try{
     callRef=doc(collection(db,'calls'));
-    ui(cur.title,'Appel en cours…',false);
+    ui(cur.title,'Appel en cours…',false);ringStart(false);
     await setup('caller','callee');
     const off=await pc.createOffer();await pc.setLocalDescription(off);
     await setDoc(callRef,{from:me.pid,fromName:me.name,to:peer,status:'ring',offer:{type:off.type,sdp:off.sdp},ts:serverTimestamp()});
@@ -328,12 +368,12 @@ async function callPeer(){
 }
 function incoming(d){
   callRef=d.ref;window._in=d.data();
-  ui(window._in.fromName,'Appel entrant…',true);
+  ui(window._in.fromName,'Appel entrant…',true);ringStart(true);notifyCall(window._in.fromName);
   unsubs.push(onSnapshot(callRef,s=>{if(s.data()?.status==='end')hang(false)}));
 }
 async function accept(){
   try{
-    $('#acc').classList.add('hide');$('#cs').textContent='Connexion…';
+    ringStop();$('#acc').classList.add('hide');$('#cs').textContent='Connexion…';
     await setup('callee','caller');
     await pc.setRemoteDescription(new RTCSessionDescription(window._in.offer));
     const ans=await pc.createAnswer();await pc.setLocalDescription(ans);
@@ -341,6 +381,7 @@ async function accept(){
   }catch(e){hang(true);toast('Appel impossible')}
 }
 function hang(notify){
+  ringStop();
   if(notify&&callRef)updateDoc(callRef,{status:'end'}).catch(()=>{});
   unsubs.forEach(u=>u());unsubs=[];
   pc&&pc.close();pc=null;
@@ -349,24 +390,6 @@ function hang(notify){
   show(cur?'#chat':'#home');
 }
 
-let dip=null;
-addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e;$('#inst').classList.remove('hide')});
-$('#inst').onclick=async()=>{if(!dip)return;dip.prompt();await dip.userChoice;dip=null;$('#inst').classList.add('hide')};
-if(/FBAN|FBAV|Instagram|; wv\)|Line\/|Opera Mini|UCBrowser|MiuiBrowser/i.test(navigator.userAgent)){
-  const b=$('#env');b.classList.remove('hide');
-  b.innerHTML='Ce navigateur ne permet pas d’installer l’application. <a href="intent://'+location.host+location.pathname+'#Intent;scheme=https;package=com.android.chrome;end" style="color:#f2a900">Ouvrir dans Chrome</a>';
-}
-['1','2','3','4','5','6','7','8','9','⌫','0','OK'].forEach(k=>{
-  const b=document.createElement('button');b.textContent=k;
-  b.style.cssText='height:54px;border-radius:14px;background:#ffffff26;color:#fff;font-size:22px;font-weight:600';
-  b.onclick=()=>{
-    const i=$('#code');
-    if(k==='OK')return login(i.value);
-    if(k==='⌫')i.value=i.value.slice(0,-1);else if(i.value.length<12)i.value+=k;
-    $('#echo').textContent=i.value;
-  };
-  $('#pad').append(b);
-});
 $('#go').onclick=()=>login($('#code').value);
 $('#code').onkeydown=e=>e.key==='Enter'&&login($('#code').value);
 $('#out').onclick=()=>{localStorage.removeItem('abi');location.reload()};
