@@ -60,6 +60,8 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
 .dot{position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;border-radius:50%;background:#2ecc71;border:2px solid var(--card)}
 #code{color:#14211f;background:#fff;caret-color:#14211f;-webkit-text-fill-color:#14211f}
 #login{overflow:auto}
+.gh{color:var(--mut);font-weight:700;font-size:13px;letter-spacing:.5px;text-transform:uppercase;margin:14px 4px 6px}
+#mq{margin:10px 10px 0;padding:11px 14px;border-radius:12px;border:1px solid var(--mut);background:var(--card);color:var(--tx);font-size:16px}
 </style>
 </head>
 <body>
@@ -73,13 +75,14 @@ button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
   <div id="env" class="hide" style="max-width:300px;background:#0006;padding:10px;border-radius:10px;font-size:14px"></div>
   <div id="err" role="alert"></div>
   <button class="btn" id="go">Entrer</button>
-  <small style="opacity:.55">Version 9 · 5 déc.</small>
+  <small style="opacity:.55">Version 11 · 5 déc.</small>
   <button class="btn hide" id="inst" style="background:#fff;color:#12403a">Installer l’application</button>
 </div>
 
 <div id="home" class="v hide">
   <header><h1>ABIARYfamily</h1><input type="file" id="avf" accept="image/*" hidden>
     <button class="ib" id="me" aria-label="Ma photo de profil">👤</button><button class="ib" id="bell" aria-label="Activer les notifications">🔔</button><button class="ib" id="out" aria-label="Se déconnecter">⎋</button></header>
+  <input id="mq" placeholder="🔍 Rechercher un membre" aria-label="Rechercher un membre" autocomplete="off">
   <div id="list"></div>
 </div>
 
@@ -222,9 +225,15 @@ function renderList(){
   };
   add('ann','Annonces','De l’administrateur','📢',1);
   add('all','Famille','Discussion de groupe','👪',1);
-  memSnap.filter(d=>d.id!==me.pid&&d.data().active!==false)
-    .sort((a,b)=>(a.data().name||'').localeCompare(b.data().name||''))
-    .forEach(d=>{const n=d.data().name||d.id;add([me.pid,d.id].sort().join('_'),n,'Message privé',esc(n[0]||'?').toUpperCase(),0,d.id)});
+  const qq=(($('#mq')||{}).value||'').toLowerCase();
+  const people=memSnap.filter(d=>d.id!==me.pid&&d.data().active!==false&&(d.data().name||'').toLowerCase().includes(qq))
+    .sort((a,b)=>(a.data().name||'').localeCompare(b.data().name||'','fr',{sensitivity:'base'}));
+  const order=['Famille','Amis','Église','Travail','Autres'],gs={};
+  people.forEach(d=>{const g=d.data().group||'Autres';(gs[g]=gs[g]||[]).push(d)});
+  Object.keys(gs).sort((a,b)=>{const i=order.indexOf(a),j=order.indexOf(b);return(i<0?99:i)-(j<0?99:j)||a.localeCompare(b)}).forEach(g=>{
+    const h=document.createElement('div');h.className='gh';h.textContent=g+' · '+gs[g].length;l.append(h);
+    gs[g].forEach(d=>{const n=d.data().name||d.id;add([me.pid,d.id].sort().join('_'),n,'Message privé',esc(n[0]||'?').toUpperCase(),0,d.id)});
+  });
   if(!memSnap.some(d=>d.id!==me.pid&&d.data().active!==false)){const p=document.createElement('p');p.style.cssText='color:var(--mut);padding:10px;text-align:center';p.textContent='Aucun autre membre pour l’instant.';l.append(p)}
   if(tot||mtot){
     const sm=document.createElement('div');
@@ -260,7 +269,7 @@ function start(){
     prof={};sn.docs.forEach(d=>prof[d.id]=d.data());
     const mp=safePhoto(prof[me.pid]?.photo);
     if(mp){const b=$('#me');b.textContent='';b.style.background=`url('${mp}') center/cover`}
-    renderList();updHead();
+    if(cur)renderChat();renderList();updHead();
   },()=>{});
   let missInit=false;
   onSnapshot(query(collection(db,'calls'),where('to','==',me.pid)),sn=>{
@@ -306,6 +315,8 @@ function renderChat(){
   const id=cur.id,box=$('#msgs'),near=box.scrollHeight-box.scrollTop-box.clientHeight<120;
   const rows=all.filter(m=>m.chatId===id),peer=id==='all'||id==='ann'?'':id.split('_').find(x=>x!==me.pid);
   const ev=rows.concat(peer?missed.filter(x=>x.from===peer).map(x=>({_call:1,ts:x.ts})):[]).sort((a,b)=>(a.ts?.seconds??9e12)-(b.ts?.seconds??9e12));
+  const pr=(peer&&prof[peer]?.reads?.[id])||0;
+  const tk=m=>!m.ts?'🕓':m.ts.seconds<=pr?'<b style="color:#4fc3f7">✓✓</b>':'✓';
   box.innerHTML='';
   ev.forEach(m=>{
     if(m._call){const c=document.createElement('div');c.className='m';c.style.cssText='align-self:center;background:#c0392b33;font-size:13px';c.textContent='📞 Appel manqué · '+hm(m.ts);box.append(c);return}
@@ -313,13 +324,17 @@ function renderChat(){
     el.className='m'+(mine?' me':'');
     el.innerHTML=(mine||id!=='all'?'':`<i>${esc(m.name)}</i>`)+
       (m.type==='audio'?`<audio controls src="${esc(m.audio)}"></audio>`:m.type==='image'?`<img src="${esc(m.image)}" alt="Photo">`:esc(m.text))+
-      `<time>${hm(m.ts)}</time>`;
+      `<time>${hm(m.ts)}${mine&&peer?' '+tk(m):''}</time>`;
     const im=el.querySelector('img');if(im)im.onclick=ev=>{ev.stopPropagation();im.classList.toggle('big')};
     if(mine)el.onclick=e=>{if(e.target.tagName!=='AUDIO'&&confirm('Supprimer ce message ?'))updateDoc(doc(db,'messages',m.id),{deleted:true,deletedAt:serverTimestamp()})};
     box.append(el);
   });
   if(near||!box.dataset.k){box.scrollTop=box.scrollHeight;box.dataset.k=1}
   markRead(id,rows);if(peer)seeMiss(peer);
+  if(peer&&!document.hidden){
+    const last=Math.max(0,...rows.filter(x=>x.from!==me.pid).map(x=>x.ts?.seconds||0));
+    if(last>((prof[me.pid]?.reads?.[id])||0))setDoc(doc(db,'profiles',me.pid),{reads:{[id]:last}},{merge:true}).catch(()=>{});
+  }
 }
 
 const post=o=>addDoc(collection(db,'messages'),{chatId:cur.id,from:me.pid,name:me.name,...(cur.id==='all'?{}:{parts:cur.id.split('_')}),ts:serverTimestamp(),...o});
@@ -451,6 +466,8 @@ $('#avf').onchange=async e=>{
   }catch(err){toast('Photo impossible')}
 };
 
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cur)renderChat()});
+$('#mq').oninput=()=>renderList();
 if(me)login(me.code);
 </script>
 </body>

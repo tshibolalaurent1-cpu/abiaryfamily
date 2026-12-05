@@ -68,7 +68,7 @@ h2{font-family:Georgia,serif;font-size:19px;margin-bottom:8px}
   <div id="warn" class="hide" style="background:#c0392b;color:#fff;padding:8px 12px;font-size:14px"></div>
   <main id="main"></main>
   <nav id="nav">
-    <button data-t="mem"><span>👥</span>Membres</button>
+    <button data-t="mem"><span>👥</span>Répertoire</button>
     <button data-t="ann"><span>📢</span>Annonce</button>
     <button data-t="dis"><span>💬</span>Discussions</button>
     <button data-t="bin"><span>🗑️</span>Corbeille</button>
@@ -119,7 +119,7 @@ async function check(){
   catch(e){$('#warn').textContent='⚠ Règles Firebase pas à jour : republiez le bloc « sécurité renforcée » (Firestore → Règles).';$('#warn').classList.remove('hide');return}
   try{
     const dir=await getDocs(collection(db,'directory')),have=new Set(dir.docs.map(d=>d.id));let n=0;
-    for(const m of members){if(m.pid&&!have.has(m.pid)){await setDoc(doc(db,'directory',m.pid),{name:m.name,active:m.active!==false});n++}}
+    for(const m of members){if(m.pid&&!have.has(m.pid)){await setDoc(doc(db,'directory',m.pid),{name:m.name,group:m.group||'Autres',active:m.active!==false});n++}}
     if(n)toast(n+' membre(s) réparé(s)');
   }catch(e){}
 }
@@ -145,21 +145,32 @@ function render(){
 }
 
 /* ---- Membres ---- */
+let q='';
+const GROUPS=['Famille','Amis','Église','Travail','Autres'];
 function vMem(m){
-  $('#title').textContent='Membres';
+  $('#title').textContent='Répertoire';
+  const act=members.filter(x=>x.active!==false).length;
+  const list=members.filter(x=>((x.name||'')+' '+x.id+' '+(x.group||'')).toLowerCase().includes(q.toLowerCase()))
+    .sort((a,b)=>(a.name||'').localeCompare(b.name||'','fr',{sensitivity:'base'}));
+  const L={};list.forEach(x=>{const k=((x.name||'?').trim()[0]||'?').toUpperCase();(L[k]=L[k]||[]).push(x)});
   m.innerHTML=`<div class="card"><h2>Ajouter un membre</h2>
-    <input id="nn" placeholder="Nom du membre" aria-label="Nom du membre">
-    <button class="btn" id="add">Créer son code</button></div>`+
-    (members.length?'':'<p class="mut">Aucun membre pour l’instant.</p>')+
-    members.sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(x=>`
+    <input id="nn" placeholder="Nom complet" aria-label="Nom du membre">
+    <select id="ng" aria-label="Catégorie">${GROUPS.map(g=>`<option>${g}</option>`).join('')}</select>
+    <button class="btn" id="add">Créer son code</button></div>
+    <div class="card"><input id="sq" placeholder="🔍 Rechercher un nom, un code, une catégorie" value="${esc(q)}" aria-label="Rechercher">
+    <small>${members.length} membres · ${act} actifs · ${members.length-act} bloqués</small></div>`+
+    (list.length?'':'<p class="mut">Aucun membre trouvé.</p>')+
+    Object.keys(L).sort().map(k=>`<h2 style="margin:14px 4px 6px">${esc(k)}</h2>`+L[k].map(x=>`
     <div class="card mem ${x.active===false?'off':''}">
-      <div><b>${esc(x.name)}</b><br><span class="code">${esc(x.id)}</span> <small>${x.active===false?'bloqué':'actif'}</small></div>
+      <div><b>${esc(x.name)}</b> <small>· ${esc(x.group||'Autres')}</small><br><span class="code">${esc(x.id)}</span> <small>${x.active===false?'bloqué':'actif'}</small></div>
       <div class="row">
         <button class="sm g" data-a="inv" data-id="${esc(x.id)}">Inviter</button>
+        <button class="sm" data-a="edt" data-id="${esc(x.id)}">Modifier</button>
         <button class="sm" data-a="tog" data-id="${esc(x.id)}">${x.active===false?'Débloquer':'Bloquer'}</button>
         <button class="sm r" data-a="del" data-id="${esc(x.id)}">Supprimer</button>
-      </div></div>`).join('');
+      </div></div>`).join('')).join('');
   $('#add').onclick=addMember;
+  $('#sq').oninput=e=>{q=e.target.value;vMem(m);const s=$('#sq');s.focus();s.setSelectionRange(q.length,q.length)};
 }
 async function addMember(){
   const n=$('#nn').value.trim();
@@ -167,12 +178,21 @@ async function addMember(){
   let c;
   do{c=String(Math.floor(100000+Math.random()*900000))}while(members.some(x=>x.id===c));
   const pid=newPid();
-  await setDoc(doc(db,'members',c),{name:n,active:true,pid,createdAt:serverTimestamp()});
-  await setDoc(doc(db,'directory',pid),{name:n,active:true});
+  const g=$('#ng')?$('#ng').value:'Autres';
+  await setDoc(doc(db,'members',c),{name:n,active:true,group:g,pid,createdAt:serverTimestamp()});
+  await setDoc(doc(db,'directory',pid),{name:n,active:true,group:g});
   toast('Code '+c+' créé pour '+n);
 }
 async function memberAction(a,id){
   const x=members.find(m=>m.id===id);if(!x)return;
+  if(a==='edt'){
+    const n=(prompt('Nom du membre',x.name)||'').trim();if(!n)return;
+    const g=prompt('Catégorie : '+GROUPS.join(', '),x.group||'Autres');if(g===null)return;
+    const grp=GROUPS.find(k=>k.toLowerCase()===g.trim().toLowerCase())||g.trim()||'Autres';
+    await updateDoc(doc(db,'members',id),{name:n,group:grp});
+    if(x.pid)await setDoc(doc(db,'directory',x.pid),{name:n,group:grp,active:x.active!==false},{merge:true});
+    return;
+  }
   if(a==='tog'){await updateDoc(doc(db,'members',id),{active:x.active===false});if(x.pid)await updateDoc(doc(db,'directory',x.pid),{active:x.active===false})}
   if(a==='del'&&confirm('Supprimer '+x.name+' ?')){await deleteDoc(doc(db,'members',id));if(x.pid)await deleteDoc(doc(db,'directory',x.pid))}
   if(a==='inv'){
@@ -264,7 +284,7 @@ document.addEventListener('click',e=>{
   if(n){tab=n.dataset.t;render();return}
   const b=e.target.closest('[data-a]');if(!b)return;
   const a=b.dataset.a,id=b.dataset.id;
-  const run=['inv','tog','del'].includes(a)?memberAction(a,id)
+  const run=['inv','tog','del','edt'].includes(a)?memberAction(a,id)
     :['trash','res','kill','empty'].includes(a)?msgAction(a,id):dbAction(a);
   run.catch(()=>toast('Action impossible'));
 });
